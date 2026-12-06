@@ -40,11 +40,18 @@
   .sub { margin: 0; color: var(--muted); }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; }
   .what { margin: 0 0 16px; }
-  pre {
-    margin: 0; padding: 18px; border: 1px solid var(--line); border-radius: 12px;
-    background: var(--bg); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere;
-    font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* The licence text, reflowed: the files are wrapped at 80 columns, and those
+     breaks would land mid-sentence on a phone. */
+  .licence {
+    padding: 18px; border: 1px solid var(--line); border-radius: 12px;
+    background: var(--bg); color: var(--ink); overflow-wrap: anywhere;
+    font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
+  .licence p { margin: 0 0 12px; }
+  .licence p:last-child { margin-bottom: 0; }
+  .licence p.item { position: relative; padding-left: 1.6em; }
+  .licence p.item::before { content: "*"; position: absolute; left: .4em; }
+  .licence p.item + p.item { margin-top: -4px; }
   .foot {
     display: flex; justify-content: space-between; align-items: baseline;
     gap: 12px; padding: 0 6px 4px; font-size: 13px; color: var(--muted);
@@ -65,14 +72,18 @@
   <section class="card">
     <h1>Third-party licences</h1>
     <p class="sub">File Drop is © 2026 Bashful Buck. It includes the software below,
-      whose licence asks for its notice to travel with every copy.</p>
+      whose licences ask for their notices to travel with every copy.</p>
   </section>
 
   {{range .Notices}}
   <section class="card">
     <h2>{{.Name}}</h2>
     <p class="what"><span class="mono">{{.Module}}</span> — {{.Use}}, under the {{.Licence}}.</p>
-    <pre>{{.Text}}</pre>
+    <div class="licence">
+      {{- range .Blocks}}
+      <p{{if .Item}} class="item"{{end}}>{{.Text}}</p>
+      {{- end}}
+    </div>
   </section>
   {{end}}
 

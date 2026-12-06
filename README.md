@@ -220,11 +220,22 @@ the terminal, and in the footer of `/host`, where the program name links to the
 repository and the version links to the releases.
 
 Between those two, the footer's **Third-party licences** opens `/licences`: the
-copyright and licence notice of go-qrcode, which draws the QR codes and is the
-one piece of the program that is not File Drop's own. Its MIT licence asks for
-that notice to go with every copy, so the text is embedded in both builds,
-copied unchanged into `third_party/go-qrcode/LICENSE` from the version `go.mod`
-pins. Move the pin and copy the new version's `LICENSE` over it.
+copyright and licence notices of the two pieces of the program that are not
+File Drop's own. One is go-qrcode, which draws the QR codes, under the MIT
+licence; the other is Go itself, whose runtime and standard library are built
+into every Go program, under a BSD licence. Both licences ask for their notice
+to go with every copy, so the texts are embedded in the binary, copied
+unchanged:
+
+- `third_party/go-qrcode/LICENSE` from the go-qrcode version `go.mod` pins.
+  Move the pin and copy the new version's `LICENSE` over it.
+- `third_party/go/LICENSE` from the `GOROOT` of the Go the ordinary build is
+  made with. When that Go moves, copy its `LICENSE` over this one.
+- `third_party/go1.20/LICENSE` from Go 1.20.14's, for the Windows 7 and 8
+  build, which carries that one instead (its wording is a little older).
+
+The page shows each licence reflowed into paragraphs, so it reads on a phone;
+a test checks that no word is lost, added or moved in the process.
 
 ### Releasing
 
