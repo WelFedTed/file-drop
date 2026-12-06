@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"{{if .Theme}} data-theme="{{.Theme}}"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>File Drop — third-party licences</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<style>
+  /* The same palette as /host, chosen the same way: light, dark because the
+     browser asks for it, or dark because the operator has said so. */
+  :root {
+    --bg: #f4f5f7; --card: #fff; --ink: #16181d; --muted: #6b7280;
+    --line: #e3e5ea; --accent: #2563eb;
+    --shadow: 0 1px 2px rgba(16,24,40,.05), 0 12px 32px rgba(16,24,40,.07);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1115; --card: #171a21; --ink: #eceef2; --muted: #9aa2b1;
+      --line: #272b34; --accent: #4f83f1;
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 16px 40px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f1115; --card: #171a21; --ink: #eceef2; --muted: #9aa2b1;
+    --line: #272b34; --accent: #4f83f1;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 16px 40px rgba(0,0,0,.35);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 40px 20px; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; display: grid; gap: 20px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 20px; box-shadow: var(--shadow); padding: 28px;
+  }
+  h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: -.01em; }
+  h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 14px; }
+  .sub { margin: 0; color: var(--muted); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; }
+  .what { margin: 0 0 16px; }
+  pre {
+    margin: 0; padding: 18px; border: 1px solid var(--line); border-radius: 12px;
+    background: var(--bg); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere;
+    font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .foot {
+    display: flex; justify-content: space-between; align-items: baseline;
+    gap: 12px; padding: 0 6px 4px; font-size: 13px; color: var(--muted);
+  }
+  .foot a {
+    color: var(--muted); text-decoration: none;
+    border-bottom: 1px solid transparent; transition: color .12s, border-color .12s;
+  }
+  .foot a:hover, .foot a:focus-visible {
+    color: var(--accent); border-bottom-color: currentColor; outline: none;
+  }
+  .foot span:last-child { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <section class="card">
+    <h1>Third-party licences</h1>
+    <p class="sub">File Drop is © 2026 Bashful Buck. It includes the software below,
+      whose licence asks for its notice to travel with every copy.</p>
+  </section>
+
+  {{range .Notices}}
+  <section class="card">
+    <h2>{{.Name}}</h2>
+    <p class="what"><span class="mono">{{.Module}}</span> — {{.Use}}, under the {{.Licence}}.</p>
+    <pre>{{.Text}}</pre>
+  </section>
+  {{end}}
+
+  <footer class="foot">
+    <a href="/host">Back to File Drop</a>
+    <span>v{{.Version}}</span>
+  </footer>
+
+</div>
+</body>
+</html>

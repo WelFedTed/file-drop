@@ -371,6 +371,8 @@ func main() {
 		w.Write(faviconPNG)
 	})
 
+	mux.HandleFunc("/licences", serveLicences)
+
 	mux.HandleFunc("/upload", handleUpload)
 
 	mux.HandleFunc("/batches", func(w http.ResponseWriter, r *http.Request) {

@@ -219,6 +219,13 @@ The version is on screen in two other places: after `File Drop is running` in
 the terminal, and in the footer of `/host`, where the program name links to the
 repository and the version links to the releases.
 
+Between those two, the footer's **Third-party licences** opens `/licences`: the
+copyright and licence notice of go-qrcode, which draws the QR codes and is the
+one piece of the program that is not File Drop's own. Its MIT licence asks for
+that notice to go with every copy, so the text is embedded in both builds,
+copied unchanged into `third_party/go-qrcode/LICENSE` from the version `go.mod`
+pins. Move the pin and copy the new version's `LICENSE` over it.
+
 ### Releasing
 
 Each release publishes three assets: `file-drop.exe`, `file-drop-win7.exe` and a
@@ -281,7 +288,7 @@ powershell -c "$f=[IO.File]::OpenRead('builds/release/file-drop-win7.exe'); $b=[
 ```
 
 `tools/mksyso` writes `rsrc_windows_amd64.syso`, which carries two things: the
-**File version** Explorer shows in the Details tab, and the icon Explorer, the
+**File version**, company and copyright Explorer shows in the Details tab, and the icon Explorer, the
 taskbar and Alt+Tab show. Go cannot express either, and the usual answer is a
 third-party generator; this one is a couple of hundred lines in the tree, reads
 the same version constant as the rest of the program, and keeps the project on

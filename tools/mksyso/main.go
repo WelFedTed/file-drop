@@ -266,11 +266,11 @@ func versionResource(ver string, n [4]uint16, originalName string) []byte {
 	// 0409 is US English, 04B0 is codepage 1200 (UTF-16), which is what the
 	// strings below are encoded in.
 	strings := &node{key: "040904B0", text: true, children: []*node{
-		text("CompanyName", "WelFedTed"),
+		text("CompanyName", "Bashful Buck"),
 		text("FileDescription", "File Drop - QR code file transfers over your network"),
 		text("FileVersion", ver),
 		text("InternalName", "file-drop"),
-		text("LegalCopyright", "MIT licence"),
+		text("LegalCopyright", "© 2026 Bashful Buck"),
 		text("OriginalFilename", originalName),
 		text("ProductName", "File Drop"),
 		text("ProductVersion", ver),
