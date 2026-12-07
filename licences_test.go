@@ -4,6 +4,9 @@ import (
 	"html"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -78,5 +81,28 @@ func TestGoLicenceConditionsStayApart(t *testing.T) {
 	}
 	if items != 3 {
 		t.Fatalf("Go's licence reflowed into %d list items, want 3", items)
+	}
+}
+
+// The Go notice has to be the one of the Go that builds the program, and which
+// file a build embeds is picked by build tag, not by looking. So check it
+// against the LICENSE of the Go running this test: when the toolchain moves to
+// a Go whose wording differs, this fails until third_party/go/LICENSE (or
+// third_party/go1.20/LICENSE) is updated, rather than the page quietly showing
+// another version's notice.
+func TestGoLicenceIsThisToolchains(t *testing.T) {
+	// runtime.GOROOT is deprecated for finding a toolchain to run, but this
+	// only wants the one that built the test, and go test points it there.
+	root := runtime.GOROOT()
+	if root == "" {
+		t.Skip("built with -trimpath, so this test binary doesn't know its Go")
+	}
+	want, err := os.ReadFile(filepath.Join(root, "LICENSE"))
+	if err != nil {
+		t.Skipf("no LICENSE in this Go's GOROOT to compare with: %v", err)
+	}
+	unify := func(s string) string { return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n")) }
+	if unify(goLicence) != unify(string(want)) {
+		t.Fatalf("the Go notice File Drop embeds is not the LICENSE of %s (%s): copy that file over the one licence_go_*.go embeds for this Go", runtime.Version(), root)
 	}
 }
