@@ -20,6 +20,32 @@ created from the current date and time.
 > Windows does not allow `:` in folder names, so the time uses hyphens
 > (`16-54-33`) rather than `16:54:33`.
 
+## Install
+
+On Windows 10 and 11:
+
+```powershell
+winget install BashfulBuck.FileDrop
+```
+
+That installs File Drop for your account only, into
+`%LOCALAPPDATA%\Programs\File Drop`, with no administrator prompt. It adds
+**File Drop** to the Start menu, and an entry, published by Bashful Buck, to
+**Settings → Apps → Installed apps**, which is how it is removed again (or with
+`winget uninstall BashfulBuck.FileDrop`). Removing it deletes the program and
+its settings, which live beside it; the folders files were dropped into are
+never touched.
+
+The same installer, `file-drop-setup.exe`, is on every release for anyone
+without winget. Or skip installing altogether: `file-drop.exe` from a release
+runs from wherever it is put, keeping its settings beside it. Windows 7 and 8
+have a build of their own, `file-drop-win7.exe`, which is only ever run that
+way.
+
+It has to be a per-user install, not one for all users in Program Files:
+File Drop writes its settings, its log and its own updates beside its .exe,
+and Program Files is not writable without administrator rights.
+
 ## Build
 
 ```bash
@@ -194,6 +220,13 @@ than trusted — a build that cannot be checked is not one to replace a working
 program with. If the restart itself fails the update is still in place, and the
 sheet says so rather than reporting a failure: it runs at the next start.
 
+An installed copy updates itself the same way, and `winget upgrade` works as
+well; the two do not trip over each other. The installer records the version in
+Installed Apps, where winget reads it, and an update File Drop makes itself
+would leave that record behind - so at each start an installed copy checks the
+record and corrects it, and winget never offers an upgrade to the version
+already running.
+
 The new build takes the same file name as the old one, so shortcuts, firewall
 rules and the settings file beside it all still point at the right thing.
 Windows will not let a running executable be overwritten, but it will let it be
@@ -239,9 +272,10 @@ a test checks that no word is lost, added or moved in the process.
 
 ### Releasing
 
-Each release publishes three assets: `file-drop.exe`, `file-drop-win7.exe` and a
-`checksums.txt` listing the SHA-256 of both. The names never carry the version —
-the updater and any shortcut both depend on them staying put.
+Each release publishes four assets: `file-drop.exe`, `file-drop-win7.exe`,
+`file-drop-setup.exe` (the installer winget runs) and a `checksums.txt` listing
+the SHA-256 of all three. The names never carry the version — the updater,
+winget and any shortcut depend on them staying put.
 
 ```bash
 # 1. set `const version` in version.go, then
@@ -255,9 +289,26 @@ go1.20.14 build -modfile=go120.mod -trimpath \
   -o builds/release/file-drop-win7.exe .
 go run ./tools/mksyso                       # put the resource back as it was
 
-# 3. both sums, in one file, each as "<sum>  <name>"
-cd builds/release && sha256sum file-drop.exe file-drop-win7.exe > checksums.txt
+# 3. the installer, with Inno Setup 6 (https://jrsoftware.org/isinfo.php)
+go run ./tools/mksyso -ico builds/file-drop.ico
+ISCC installer/file-drop.iss                # writes builds/release/file-drop-setup.exe
+
+# 4. the sums, in one file, each as "<sum>  <name>"
+cd builds/release && sha256sum file-drop.exe file-drop-win7.exe file-drop-setup.exe > checksums.txt
 ```
+
+Once the release is published with all four assets, winget needs telling:
+
+```bash
+go run ./tools/mkwinget                     # writes builds/winget/manifests/...
+winget validate --manifest builds/winget/manifests/b/BashfulBuck/FileDrop/<version>
+```
+
+then copy that version's folder to the same path in a branch of the
+`winget-pkgs` fork, and open a pull request against `microsoft/winget-pkgs`.
+`mkwinget` hashes the local `file-drop-setup.exe`, so it must be the very file
+uploaded. The installer's `AppId` in `installer/file-drop.iss` must never
+change: winget and File Drop both find the install by it.
 
 `git status` should be clean afterwards: step 2 rewrites the committed resource
 and puts it back byte for byte.

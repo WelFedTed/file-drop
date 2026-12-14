@@ -43,6 +43,7 @@ func main() {
 		flagOut     = flag.String("out", "rsrc_windows_amd64.syso", "object file to write")
 		flagName    = flag.String("name", "file-drop.exe", "original file name to record")
 		flagPNG     = flag.String("png", "", "also write the icon as a PNG here, for anything that wants a picture rather than a resource")
+		flagICO     = flag.String("ico", "", "also write the icon as an .ico file here, for the installer")
 	)
 	flag.Parse()
 
@@ -82,6 +83,16 @@ func main() {
 		}
 		fmt.Printf("wrote %s: the icon at %d pixels\n", *flagPNG, iconExportSize)
 	}
+
+	// The installer wants an .ico for its own window and file: the same
+	// pictures the executable carries, laid out as a file rather than as
+	// resources.
+	if *flagICO != "" {
+		if err := os.WriteFile(*flagICO, icoFile(), 0o644); err != nil {
+			log.Fatalf("could not write %s: %v", *flagICO, err)
+		}
+		fmt.Printf("wrote %s: the icon at %d sizes\n", *flagICO, len(iconSizes))
+	}
 }
 
 // iconExportSize is how big the exported PNG is: the largest size the icon is
@@ -103,7 +114,50 @@ const (
 // picture into a smudge.
 var iconSizes = []int{16, 20, 24, 32, 40, 48, 64, 128, 256}
 
-// iconResources draws every size and builds the group directory over them.
+// iconImages draws every size, in the form both the resources and the .ico
+// file store them.
+func iconImages() [][]byte {
+	var out [][]byte
+	for _, size := range iconSizes {
+		data := icon.Image(size)
+		if size >= 256 {
+			// A quarter of a megabyte as a bitmap and a few kilobytes as a PNG,
+			// which is how icons this size have been stored since Vista.
+			data = iconPNG(size)
+		}
+		out = append(out, data)
+	}
+	return out
+}
+
+// icoFile is an .ico: the same directory as the group resource below, except
+// that each entry gives the picture's offset in the file rather than a
+// resource ID.
+func icoFile() []byte {
+	images := iconImages()
+	var b bytes.Buffer
+	put16(&b, 0)                   // reserved
+	put16(&b, 1)                   // type: icon
+	put16(&b, uint16(len(images))) // how many follow
+	offset := uint32(6 + 16*len(images))
+	for i, data := range images {
+		b.WriteByte(byte(iconSizes[i])) // 256 is written as 0, as below
+		b.WriteByte(byte(iconSizes[i]))
+		b.WriteByte(0) // no palette
+		b.WriteByte(0) // reserved
+		put16(&b, 1)   // planes
+		put16(&b, 32)  // bits per pixel
+		put32(&b, uint32(len(data)))
+		put32(&b, offset)
+		offset += uint32(len(data))
+	}
+	for _, data := range images {
+		b.Write(data)
+	}
+	return b.Bytes()
+}
+
+// iconResources builds the icon resources and the group directory over them.
 func iconResources() []resource {
 	var out []resource
 
@@ -112,13 +166,8 @@ func iconResources() []resource {
 	put16(&group, 1)                      // type: icon rather than cursor
 	put16(&group, uint16(len(iconSizes))) // how many follow
 
-	for i, size := range iconSizes {
-		data := icon.Image(size)
-		if size >= 256 {
-			// A quarter of a megabyte as a bitmap and a few kilobytes as a PNG,
-			// which is how icons this size have been stored since Vista.
-			data = iconPNG(size)
-		}
+	for i, data := range iconImages() {
+		size := iconSizes[i]
 		id := uint32(i + 1)
 		out = append(out, resource{typ: rtIcon, id: id, data: data})
 

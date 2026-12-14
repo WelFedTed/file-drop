@@ -51,6 +51,7 @@ const (
 // tray icon, say, a few hundred milliseconds in. Probing them all up front
 // names the culprit. main_test.go keeps this list honest against the source.
 var dependencies = map[string][]string{
+	"advapi32.dll": {"RegSetValueExW"},
 	"kernel32.dll": {
 		"AssignProcessToJobObject", "CreateJobObjectW", "GetACP", "GetConsoleProcessList", "GetConsoleScreenBufferInfo",
 		"GetConsoleWindow", "GetCurrentProcess", "GetDiskFreeSpaceExW", "GetDriveTypeW",

@@ -134,6 +134,11 @@ func main() {
 	step("tidying up after a previous update")
 	tidyPreviousUpdate()
 
+	// If this is an installed copy that has updated itself since it was
+	// installed, Installed Apps (and winget) should hear about it.
+	step("checking the Installed Apps entry")
+	syncInstalledVersion()
+
 	step("loading settings")
 	if err := loadSettings(); err != nil {
 		fatalf("%v", err)
