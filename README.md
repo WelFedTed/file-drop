@@ -200,6 +200,11 @@ cannot start, so it does not just stop:
   copy's page and exits, so a second start cannot move the port out from under
   printed QR codes.
 
+"Taken" includes a program listening on the port **over IPv4 only**, on every
+address or just one. Windows would let File Drop open the same port alongside it
+without an error. The page on the PC would then look fine, while every phone
+reached the other program instead. File Drop treats that port as taken too.
+
 Any start-up error in a console window that would close with the program, as
 it does when started from Explorer or a shortcut, now waits for **Enter**
 before closing, so the reason can be read.
@@ -440,6 +445,17 @@ The tunnel comes up in the background — the local page and uploads work
 immediately, within about a second, and the second QR code appears on `/host`
 on its own a few seconds later.
 
+The second code only goes up once the internet address **actually answers**.
+cloudflared reports an address as soon as Cloudflare hands one over, but the
+name can take a while to exist, and sometimes Cloudflare never publishes it. A
+code for an address that does not exist would just fail on the phone. So File
+Drop fetches a page from its own listener through the new address first. It
+looks the name up at Cloudflare's and Google's public DNS, not your router:
+asking the router too early can make it remember "no such name" for several
+minutes. If the address still does not answer after 45 seconds, `/host` and the
+console say that Cloudflare has not made it reachable yet. File Drop keeps
+checking, and the code appears as soon as the address works.
+
 If cloudflared is not installed, the server says so at start-up rather than
 part-way through. The banner reads `off (cloudflared is not installed)`, no port
 is taken for a tunnel that cannot start, and everything on the local network is
@@ -468,8 +484,8 @@ you should see there is **Cloudflare, Inc.**
 > refusing Cloudflare's own installer over that would help nobody. Unsigned, or
 > signed by anyone else, is refused outright.
 
-If the client is there but the tunnel fails to come up, the second code stays a
-placeholder for a minute and a half and then removes itself.
+If the client is there but the tunnel fails to come up at all, the second
+square says **Unavailable** and gives the reason.
 
 `/host` shows **two** QR codes — "Send over Local Area Network" and "Send over
 Internet". Clients in the room scan the first and get full LAN speed with no

@@ -171,7 +171,7 @@ func main() {
 			return
 		}
 		var err error
-		if ln, err = net.Listen("tcp", listenAddr(cfg, cfg.Port)); err != nil {
+		if ln, err = listenMain(cfg, cfg.Port); err != nil {
 			explainPort(cfg.Port)
 			fatalf("cannot listen on port %d: %v", cfg.Port, err)
 		}
@@ -269,6 +269,11 @@ func main() {
 		internetURL string
 		internetQR  []byte
 		tunnelGone  bool
+		// What the operator's screen says in place of the internet code while
+		// there is none: why it is late, or why it is not coming. Empty while
+		// it is simply on its way.
+		tunnelNote   string
+		tunnelFailed bool
 	)
 
 	// setTunnel records the running client, unless the server is already on its
@@ -335,6 +340,10 @@ func main() {
 			data["InternetLimit"] = humanSize(cloudflareBodyLimit)
 		case tunnelPending:
 			data["Pending"] = "yes"
+			data["TunnelNote"] = tunnelNote
+			if tunnelFailed {
+				data["TunnelFailed"] = "yes"
+			}
 		case cloudflaredMissing:
 			data["NoCloudflared"] = "yes"
 			if cloudflaredInstallSupported {
@@ -353,12 +362,15 @@ func main() {
 	// Lets the operator's screen notice the tunnel finishing after page load.
 	mux.HandleFunc("/status", func(w http.ResponseWriter, r *http.Request) {
 		hostMu.RLock()
-		ready := internetURL != ""
+		ready, note, failed := internetURL != "", tunnelNote, tunnelFailed
 		hostMu.RUnlock()
 		// Who is answering, too: a second start of the program asks, so that
 		// finding itself already running is not mistaken for the port being
 		// taken by something else. See sameCopyRunning.
-		writeJSON(w, http.StatusOK, map[string]any{"internet": ready, "app": statusApp, "config": configPath})
+		writeJSON(w, http.StatusOK, map[string]any{
+			"internet": ready, "internet_note": note, "internet_failed": failed,
+			"app": statusApp, "config": configPath,
+		})
 	})
 
 	mux.HandleFunc("/qr.png", func(w http.ResponseWriter, r *http.Request) {
@@ -777,15 +789,47 @@ func main() {
 				tunnelPending = true
 				go func() {
 					step("starting the cloudflared tunnel")
+					meanwhile, still := " The local network code above works meanwhile.", " The local network code above still works."
+					if cfg.InternetOnly {
+						meanwhile, still = "", ""
+					}
 					base, cmd, err := startTunnel(tunnelBin, publicPort)
 					if err != nil {
 						log.Printf("no internet link: %v", err)
 						log.Printf("local uploads are unaffected; use -lan-only to stop trying")
+						hostMu.Lock()
+						tunnelNote = "No internet link: " + err.Error() + "." + still
+						tunnelFailed = true
+						hostMu.Unlock()
 						return
 					}
 					setTunnel(cmd)
+
+					// An address printed is not an address that works: see
+					// tunnel_check.go. The code goes up once it answers.
+					step("waiting for %s to answer", base)
+					gone := func() bool {
+						hostMu.RLock()
+						defer hostMu.RUnlock()
+						return tunnelGone
+					}
+					took, ok := awaitTunnel(tunnelCheckClient(), base, token, gone, func(err error) {
+						log.Printf("Cloudflare gave this PC the address %s, but it does not answer yet (%v)", base, err)
+						log.Printf("this is on Cloudflare's side; the internet code will appear on /host once it works, and local uploads are unaffected")
+						hostMu.Lock()
+						tunnelNote = "Cloudflare has given this PC an internet address, but has not made it reachable yet. " +
+							"The code will appear here once it works." + meanwhile
+						hostMu.Unlock()
+					})
+					if !ok {
+						return
+					}
 					publish(base)
-					log.Printf("internet link ready: %s", base)
+					if took >= tunnelWait {
+						log.Printf("internet link ready, %s late: %s", took.Round(time.Second), base)
+					} else {
+						log.Printf("internet link ready: %s", base)
+					}
 				}()
 			}
 		}

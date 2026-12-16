@@ -115,7 +115,7 @@ func claimPort(cfg *Settings) net.Listener {
 func listenPatiently(s Settings, port int, patient bool) (net.Listener, error) {
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		ln, err := net.Listen("tcp", listenAddr(s, port))
+		ln, err := listenMain(s, port)
 		if err == nil || !patient || time.Now().After(deadline) {
 			return ln, err
 		}
@@ -163,14 +163,95 @@ const statusApp = "file-drop"
 // skipping the one the internet listener has been told to use.
 func firstFreePort(s Settings, from int) (net.Listener, int) {
 	for p := from; p <= 65535; p++ {
-		if p == s.PublicPort || loopbackAnswers(p) {
+		if p == s.PublicPort {
 			continue
 		}
-		if ln, err := net.Listen("tcp", listenAddr(s, p)); err == nil {
+		if ln, err := listenMain(s, p); err == nil {
 			return ln, p
 		}
 	}
 	return nil, 0
+}
+
+// listenMain binds the main port, refusing one that another program already
+// holds on IPv4.
+//
+// That refusal is the point. Go listens on [::] for both IPv4 and IPv6, and
+// Windows lets it, even when another program is already listening on
+// 0.0.0.0 at the same port. Nothing fails and nothing is logged - but every
+// phone on the network, and anything asking for 127.0.0.1, then reaches the
+// other program, while only the operator's own browser, asking for localhost
+// over IPv6, reaches File Drop. The QR page looks perfect on the PC and uploads
+// fail everywhere else.
+func listenMain(s Settings, port int) (net.Listener, error) {
+	if err := ipv4Taken(port, !s.InternetOnly); err != nil {
+		return nil, err
+	}
+	return net.Listen("tcp", listenAddr(s, port))
+}
+
+// ipv4Taken is an error when another program is listening on the port over
+// IPv4: on every address, on loopback, or on just one of this machine's own
+// addresses - which Windows lets even an IPv4 listener on every address share,
+// handing that one address, and every phone using it, to the other program.
+//
+// It asks by binding each address in turn and letting go, not by connecting:
+// the firewall silently drops a connection to a closed port on this machine's
+// own network address, so every such try would sit out its whole timeout.
+// Loopback is never filtered, and a connection there also finds a listener
+// that has made its port shareable. everywhere is false for internet only,
+// which binds loopback alone and has no business asking the firewall.
+func ipv4Taken(port int, everywhere bool) error {
+	if loopbackAnswers(port) {
+		return fmt.Errorf("another program is already listening on 127.0.0.1:%d", port)
+	}
+	if !everywhere {
+		return nil
+	}
+	ln, err := net.Listen("tcp4", fmt.Sprintf(":%d", port))
+	if err != nil {
+		return err
+	}
+	ln.Close()
+	for _, ip := range ownIPv4s() {
+		ln, err := net.Listen("tcp4", net.JoinHostPort(ip, strconv.Itoa(port)))
+		if err == nil {
+			ln.Close()
+			continue
+		}
+		// Only "taken" counts. An address that cannot be had at all - one
+		// still being set up, or claimed twice on the network - would
+		// otherwise make every port look taken.
+		if portInUse(err) || portRefused(err) {
+			return err
+		}
+		tracef("port %d: %v", port, err)
+	}
+	return nil
+}
+
+// ownIPv4s is every IPv4 address of this machine's working adapters, loopback
+// included: whichever one the QR code ends up showing is among them.
+func ownIPv4s() []string {
+	var ips []string
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+	for _, iface := range ifaces {
+		if iface.Flags&net.FlagUp == 0 {
+			continue
+		}
+		addrs, _ := iface.Addrs()
+		for _, addr := range addrs {
+			if ipnet, ok := addr.(*net.IPNet); ok {
+				if ip := ipnet.IP.To4(); ip != nil {
+					ips = append(ips, ip.String())
+				}
+			}
+		}
+	}
+	return ips
 }
 
 // loopbackAnswers reports whether something is already listening on
@@ -260,7 +341,7 @@ func askForPort(s Settings, want int, err error) (net.Listener, int) {
 			continue
 		}
 
-		ln, lnErr := net.Listen("tcp", listenAddr(s, port))
+		ln, lnErr := listenMain(s, port)
 		if lnErr != nil {
 			why := "another program is using it"
 			if portRefused(lnErr) {

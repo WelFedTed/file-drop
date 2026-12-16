@@ -574,9 +574,9 @@
       </div>
       {{else if .Pending}}
       <div class="code pending" id="pending" hidden>
-        <div class="qr placeholder"><span>Connecting…</span></div>
+        <div class="qr placeholder"><span id="pending-state">{{if .TunnelFailed}}Unavailable{{else}}Connecting…{{end}}</span></div>
         <p class="label">Send over Internet</p>
-        <p class="note">Setting up the internet link. This takes a moment.</p>
+        <p class="note" id="pending-note">{{if .TunnelNote}}{{.TunnelNote}}{{else}}Setting up the internet link. This takes a moment.{{end}}</p>
       </div>
       {{else if .NoCloudflared}}
       <div class="code pending" id="nocf">
@@ -1475,19 +1475,22 @@ var updatePanel = (function () {
 
 // The tunnel comes up in the background, so this page may have rendered before
 // the second code existed. Show a placeholder while waiting, then reload once
-// the server says the link is live.
+// the server says the link is live. Cloudflare can take minutes, or never
+// deliver; the server says which, and the placeholder says it too rather than
+// quietly disappearing.
 (function () {
   var pending = document.getElementById('pending');
   if (!pending) return;              // already on the page, or never coming
+  var state = document.getElementById('pending-state');
+  var note = document.getElementById('pending-note');
 
-  var waited = 0;
   var timer = setInterval(function () {
-    fetch('/status').then(function (r) { return r.json(); }).then(function (s) {
+    fetch('/status', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (s) {
       if (s.internet) { clearInterval(timer); location.reload(); return; }
-      waited += 2;
-      if (waited >= 90) {            // it is not coming; stop nagging
+      if (s.internet_note) note.textContent = s.internet_note;
+      if (s.internet_failed) {       // it is not coming; stop asking
+        state.textContent = 'Unavailable';
         clearInterval(timer);
-        pending.hidden = true;
       }
     }).catch(function () { /* server restarting; try again next tick */ });
   }, 2000);

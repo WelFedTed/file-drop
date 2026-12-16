@@ -123,14 +123,17 @@ func TestSecondStartFindsItselfRunning(t *testing.T) {
 	}
 }
 
-func TestSearchSkipsAPortOnlyLoopbackHolds(t *testing.T) {
-	held, err := net.Listen("tcp", "127.0.0.1:0")
+// Windows lets the main port be had on [::] while another program listens on
+// it over IPv4, and the phones then reach that program. Held on loopback is
+// enough to show the refusal without asking the firewall for anything.
+func TestMainPortRefusesAnIPv4Holder(t *testing.T) {
+	held, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer held.Close()
 	port := held.Addr().(*net.TCPAddr).Port
-	if !loopbackAnswers(port) {
-		t.Fatalf("port %d is listening on loopback but was not noticed", port)
+	if err := ipv4Taken(port, false); err == nil {
+		t.Fatalf("port %d is held over IPv4 but was taken as free", port)
 	}
 }

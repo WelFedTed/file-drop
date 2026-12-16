@@ -967,3 +967,9 @@ func portReservations(port int) []string {
 func portRefused(err error) bool {
 	return errors.Is(err, syscall.Errno(10013)) // WSAEACCES
 }
+
+// portInUse reports whether a listen failed because something already has the
+// address.
+func portInUse(err error) bool {
+	return errors.Is(err, syscall.Errno(10048)) // WSAEADDRINUSE
+}

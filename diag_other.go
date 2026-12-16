@@ -30,3 +30,5 @@ func portHolders(port int) []string { return nil }
 func portReservations(port int) []string { return nil }
 
 func portRefused(err error) bool { return errors.Is(err, syscall.EACCES) }
+
+func portInUse(err error) bool { return errors.Is(err, syscall.EADDRINUSE) }
