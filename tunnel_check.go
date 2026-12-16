@@ -7,7 +7,9 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -24,54 +26,34 @@ import (
 // resolver too early is worse than useless: the router, and Windows, remember
 // a "no such name" for several minutes, and the phone - using the same router -
 // would then be told the link does not exist for minutes after it did.
-var publicResolvers = []string{"1.1.1.1:53", "8.8.8.8:53"}
+var publicResolvers = []string{"1.1.1.1:53", "8.8.8.8:53", "9.9.9.9:53"}
 
-// tunnelCheckClient is the HTTP client for the check: name lookups go to the
-// public resolvers, falling back to the system's own where none of those can
-// be reached at all - a network that blocks outside DNS still gets its link,
-// just without the protection.
+// lookupTurn moves the first resolver asked along by one on every lookup. A
+// resolver remembers a "no such name" for a minute, and the check asks within
+// seconds of the address being handed out - often before it exists - so always
+// starting at the same one would hold the code back for that minute after the
+// address began to work.
+var lookupTurn uint32
+
+// tunnelCheckClient is the HTTP client for the check. Names are looked up by
+// lookupForCheck, and the addresses found are tried IPv4 first, a few seconds
+// each: a machine with an IPv6 address but no working IPv6 route would
+// otherwise spend every check waiting on an address that can never answer,
+// and the code would never go up - while the phones, which fall back to IPv4
+// by themselves, could have used it all along.
 func tunnelCheckClient() *http.Client {
-	public := &net.Resolver{
-		PreferGo: true,
-		Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
-			var d net.Dialer
-			var last error
-			for _, addr := range publicResolvers {
-				c, err := d.DialContext(ctx, network, addr)
-				if err == nil {
-					return c, nil
-				}
-				last = err
-			}
-			return nil, last
-		},
-	}
 	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
 		host, port, err := net.SplitHostPort(addr)
 		if err != nil {
 			return nil, err
 		}
-		// Short, so that where outside DNS is blocked the fallback still has
-		// time inside the request's own limit.
-		lookup, cancel := context.WithTimeout(ctx, 3*time.Second)
-		ips, err := public.LookupIPAddr(lookup, host)
-		cancel()
-		var dnsErr *net.DNSError
-		switch {
-		case errors.As(err, &dnsErr) && dnsErr.IsNotFound:
-			// The answer, and not asked again of the router. Said plainly,
-			// because Go's own message names the resolver the system would
-			// have asked rather than the one that was.
-			return nil, errors.New("Cloudflare has not published " + host + " yet - no such name")
-		case err != nil:
-			// The public resolvers could not be asked at all.
-			ips, err = net.DefaultResolver.LookupIPAddr(ctx, host)
-		}
+		ips, err := lookupForCheck(ctx, host)
 		if err != nil {
 			return nil, err
 		}
-		var d net.Dialer
-		var last error
+		sort.SliceStable(ips, func(i, j int) bool { return ips[i].IP.To4() != nil && ips[j].IP.To4() == nil })
+		d := net.Dialer{Timeout: 4 * time.Second}
+		last := errors.New("no addresses for " + host)
 		for _, ip := range ips {
 			c, err := d.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
 			if err == nil {
@@ -79,13 +61,10 @@ func tunnelCheckClient() *http.Client {
 			}
 			last = err
 		}
-		if last == nil {
-			last = errors.New("no addresses for " + host)
-		}
 		return nil, last
 	}
 	return &http.Client{
-		Timeout: 10 * time.Second,
+		Timeout: 15 * time.Second,
 		Transport: &http.Transport{
 			Proxy:             nil,
 			DialContext:       dial,
@@ -95,6 +74,40 @@ func tunnelCheckClient() *http.Client {
 		// that has none, and a redirect from anywhere else is not this program.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
+}
+
+// lookupForCheck asks each public resolver in turn, and the system's own only
+// when none of them could be asked at all - a network that blocks outside DNS
+// still gets its link, just without the protection. A "no such name" from a
+// public resolver is the answer, and is not asked again of the router.
+func lookupForCheck(ctx context.Context, host string) ([]net.IPAddr, error) {
+	turn := int(atomic.AddUint32(&lookupTurn, 1))
+	for i := range publicResolvers {
+		server := publicResolvers[(turn+i)%len(publicResolvers)]
+		r := &net.Resolver{
+			PreferGo: true,
+			Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+				var d net.Dialer
+				return d.DialContext(ctx, network, server)
+			},
+		}
+		// Short, so the next resolver and the fallback still have time inside
+		// the request's own limit.
+		lookup, cancel := context.WithTimeout(ctx, 2*time.Second)
+		ips, err := r.LookupIPAddr(lookup, host)
+		cancel()
+		var dnsErr *net.DNSError
+		switch {
+		case err == nil:
+			return ips, nil
+		case errors.As(err, &dnsErr) && dnsErr.IsNotFound:
+			// Said plainly, because Go's own message names the resolver the
+			// system would have asked rather than the one that was.
+			return nil, errors.New("Cloudflare has not published " + host + " yet - no such name")
+		}
+		tracef("could not ask %s for %s: %v", server, host, err)
+	}
+	return net.DefaultResolver.LookupIPAddr(ctx, host)
 }
 
 // tunnelAnswers reports whether base reaches this program's internet listener.

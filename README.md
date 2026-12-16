@@ -450,9 +450,9 @@ cloudflared reports an address as soon as Cloudflare hands one over, but the
 name can take a while to exist, and sometimes Cloudflare never publishes it. A
 code for an address that does not exist would just fail on the phone. So File
 Drop fetches a page from its own listener through the new address first. It
-looks the name up at Cloudflare's and Google's public DNS, not your router:
-asking the router too early can make it remember "no such name" for several
-minutes. If the address still does not answer after 45 seconds, `/host` and the
+looks the name up at public DNS (Cloudflare's, Google's and Quad9's), not your
+router: asking the router too early can make it remember "no such name" for
+several minutes. If the address still does not answer after 45 seconds, `/host` and the
 console say that Cloudflare has not made it reachable yet. File Drop keeps
 checking, and the code appears as soon as the address works.
 
@@ -485,7 +485,10 @@ you should see there is **Cloudflare, Inc.**
 > signed by anyone else, is refused outright.
 
 If the client is there but the tunnel fails to come up at all, the second
-square says **Unavailable** and gives the reason.
+square says **Unavailable** and gives the reason. The same happens if cloudflared
+stops by itself later, say because it crashed or was ended in Task Manager: the
+code that no longer works is taken down, and restarting File Drop brings a new
+link.
 
 `/host` shows **two** QR codes — "Send over Local Area Network" and "Send over
 Internet". Clients in the room scan the first and get full LAN speed with no

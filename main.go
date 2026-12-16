@@ -805,15 +805,52 @@ func main() {
 					}
 					setTunnel(cmd)
 
-					// An address printed is not an address that works: see
-					// tunnel_check.go. The code goes up once it answers.
-					step("waiting for %s to answer", base)
+					// cloudflared can stop by itself - it crashes, or someone ends
+					// it in Task Manager - and the link goes with it. Noticed, so
+					// the page stops waiting for a link that is not coming, or
+					// stops showing a code that no longer works.
+					exited := make(chan struct{})
+					var exitErr error
+					go func() {
+						exitErr = cmd.Wait()
+						close(exited)
+					}()
+					hasExited := func() bool {
+						select {
+						case <-exited:
+							return true
+						default:
+							return false
+						}
+					}
 					gone := func() bool {
 						hostMu.RLock()
 						defer hostMu.RUnlock()
 						return tunnelGone
 					}
-					took, ok := awaitTunnel(tunnelCheckClient(), base, token, gone, func(err error) {
+					// Stopped by this program - shutting down or restarting -
+					// is not worth a word.
+					lost := func(what, note string) {
+						if gone() {
+							return
+						}
+						why := "it exited"
+						if exitErr != nil {
+							why = exitErr.Error()
+						}
+						log.Printf("cloudflared stopped (%s) - %s. Local uploads are unaffected", why, what)
+						hostMu.Lock()
+						internetURL, internetQR = "", nil
+						tunnelNote = note + still
+						tunnelFailed = true
+						hostMu.Unlock()
+					}
+
+					// An address printed is not an address that works: see
+					// tunnel_check.go. The code goes up once it answers.
+					step("waiting for %s to answer", base)
+					stop := func() bool { return gone() || hasExited() }
+					took, ok := awaitTunnel(tunnelCheckClient(), base, token, stop, func(err error) {
 						log.Printf("Cloudflare gave this PC the address %s, but it does not answer yet (%v)", base, err)
 						log.Printf("this is on Cloudflare's side; the internet code will appear on /host once it works, and local uploads are unaffected")
 						hostMu.Lock()
@@ -822,14 +859,22 @@ func main() {
 						hostMu.Unlock()
 					})
 					if !ok {
+						if hasExited() {
+							lost("there will be no internet link",
+								"No internet link: cloudflared stopped before the link began to work. Restart File Drop to try again.")
+						}
 						return
 					}
 					publish(base)
 					if took >= tunnelWait {
-						log.Printf("internet link ready, %s late: %s", took.Round(time.Second), base)
+						log.Printf("internet link ready after %s: %s", took.Round(time.Second), base)
 					} else {
 						log.Printf("internet link ready: %s", base)
 					}
+
+					<-exited
+					lost("the internet link "+base+" no longer works",
+						"The internet link stopped working: cloudflared stopped. Restart File Drop for a new link.")
 				}()
 			}
 		}
