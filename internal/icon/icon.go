@@ -114,19 +114,14 @@ func Draw(size int) [][4]byte {
 }
 
 // inTile is the rounded square, in coordinates that run 0 to 1 across the icon.
-// A little margin keeps the corners off the very edge, where the shell likes to
-// crop.
+// It reaches all four edges: Windows and browsers draw an icon at a fixed size,
+// so any margin in here only makes it look smaller than the ones beside it.
 func inTile(x, y float64) bool {
-	const margin = 0.03
-	const radius = 0.22
+	const radius = 0.234
 
-	lo, hi := margin, 1-margin
-	if x < lo || x > hi || y < lo || y > hi {
-		return false
-	}
 	// Inside the straight edges, or inside the arc of the nearest corner.
-	cx := math.Min(math.Max(x, lo+radius), hi-radius)
-	cy := math.Min(math.Max(y, lo+radius), hi-radius)
+	cx := math.Min(math.Max(x, radius), 1-radius)
+	cy := math.Min(math.Max(y, radius), 1-radius)
 	dx, dy := x-cx, y-cy
 	return dx*dx+dy*dy <= radius*radius
 }
@@ -134,19 +129,19 @@ func inTile(x, y float64) bool {
 // inGlyph is the arrow: a stem, a head, and the line it lands on.
 func inGlyph(x, y float64) bool {
 	// Stem.
-	if x >= 0.435 && x <= 0.565 && y >= 0.20 && y <= 0.52 {
+	if x >= 0.431 && x <= 0.569 && y >= 0.181 && y <= 0.521 {
 		return true
 	}
 	// Head: a triangle from the stem's shoulders down to a point.
-	if y >= 0.44 && y <= 0.68 {
-		t := (y - 0.44) / (0.68 - 0.44) // 0 at the shoulders, 1 at the point
-		half := 0.20 * (1 - t)
+	if y >= 0.436 && y <= 0.691 {
+		t := (y - 0.436) / (0.691 - 0.436) // 0 at the shoulders, 1 at the point
+		half := 0.213 * (1 - t)
 		if math.Abs(x-0.5) <= half {
 			return true
 		}
 	}
 	// The line it arrives on.
-	if x >= 0.26 && x <= 0.74 && y >= 0.76 && y <= 0.85 {
+	if x >= 0.245 && x <= 0.755 && y >= 0.777 && y <= 0.872 {
 		return true
 	}
 	return false
