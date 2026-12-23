@@ -39,6 +39,7 @@ type Settings struct {
 	StartHidden    bool   `json:"start_hidden"`
 	OpenHost       bool   `json:"open_host"`
 	CheckUpdates   bool   `json:"check_updates"`
+	CrashReports   bool   `json:"crash_reports"`
 	LanOnly        bool   `json:"lan_only"`
 	InternetOnly   bool   `json:"internet_only"`
 	Public         string `json:"public"`
@@ -96,6 +97,7 @@ func defaultSettings() Settings {
 		// StartHidden stays false: the first run should show its own window.
 		OpenHost:     defaultOpenHost,
 		CheckUpdates: defaultChecks,
+		// CrashReports stays false: nothing is sent unless asked for.
 	}
 }
 
@@ -237,6 +239,8 @@ func (s *Settings) applyFlags() {
 			s.OpenHost = *flagOpenHost
 		case "check-updates":
 			s.CheckUpdates = *flagCheckUpdates
+		case "crash-reports":
+			s.CrashReports = *flagCrashReports
 		case "lan-only":
 			s.LanOnly = *flagLanOnly
 		case "internet-only":
@@ -418,6 +422,8 @@ func (s Settings) toTOML() []byte {
 		"open_host", strconv.FormatBool(s.OpenHost))
 	entry("Ask GitHub whether a newer release exists, once at start-up.",
 		"check_updates", strconv.FormatBool(s.CheckUpdates))
+	entry("After a crash, send a report of it to File Drop's developer at the next\n# start: the version, the system, the kind of error and where in the code it\n# happened. No names, files, folders or addresses. Off unless switched on.",
+		"crash_reports", strconv.FormatBool(s.CrashReports))
 	entry("Stay on the local network: publish no internet link at all.",
 		"lan_only", strconv.FormatBool(s.LanOnly))
 	entry("The other way round: serve the internet route only, and refuse\n# uploads from this local network. The two cannot both be true.",
@@ -469,6 +475,8 @@ func (s *Settings) applyTOML(values map[string]any) error {
 			err = assignBool(&s.OpenHost, key, value)
 		case "check_updates":
 			err = assignBool(&s.CheckUpdates, key, value)
+		case "crash_reports":
+			err = assignBool(&s.CrashReports, key, value)
 		case "lan_only":
 			err = assignBool(&s.LanOnly, key, value)
 		case "wifi_only":

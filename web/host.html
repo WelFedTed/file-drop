@@ -475,6 +475,21 @@
           <input name="check_updates" type="checkbox">
           <span>Check GitHub for a newer release when the program starts</span>
         </label>
+
+        <label class="check">
+          <input name="crash_reports" type="checkbox">
+          <span>Send crash reports to File Drop's developer
+          <span class="hint">
+            Off unless you tick it. After a crash, the next start sends File Drop's
+            version, the Windows version, the processor type, how long it had been
+            running, the error, and where in the code it happened. Script errors on
+            this page and the upload page count too, with nothing about the phone.
+            Never sent: names, files, folders, addresses, or any ID for you or this
+            PC. Unticking it deletes reports still waiting.
+            <span id="crash-dev" hidden>This is a development build, which never
+            sends any.</span>
+          </span></span>
+        </label>
       </fieldset>
 
       <fieldset>
@@ -622,6 +637,7 @@
 
 </div>
 
+<!-- errors.js -->
 <script>
 function fmt(n) {
   if (n < 1024) return n + ' B';
@@ -1250,6 +1266,7 @@ var updatePanel = (function () {
     field('start_hidden').checked = !!s.start_hidden;
     field('open_host').checked = !!s.open_host;
     field('check_updates').checked = !!s.check_updates;
+    field('crash_reports').checked = !!s.crash_reports;
     field('port').value = s.port;
     field('host').value = s.host || '';
     var route = s.lan_only ? 'lan' : (s.internet_only ? 'internet' : 'both');
@@ -1276,6 +1293,7 @@ var updatePanel = (function () {
       start_hidden: field('start_hidden').checked,
       open_host: field('open_host').checked,
       check_updates: field('check_updates').checked,
+      crash_reports: field('crash_reports').checked,
       port: Number(field('port').value || 0),
       host: field('host').value,
       lan_only: routeChoice() === 'lan',
@@ -1383,6 +1401,7 @@ var updatePanel = (function () {
       loaded = JSON.stringify(collect());
       // The row is only worth showing where the check can actually run.
       fw.hidden = !data.firewall;
+      document.getElementById('crash-dev').hidden = data.release;
       fwSay('Windows Firewall can block phones from reaching this machine.', '');
       fwFix.hidden = true;
       document.getElementById('settings-path').textContent = data.path;

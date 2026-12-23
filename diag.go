@@ -270,6 +270,7 @@ func step(format string, args ...any) {
 // does it. The watcher looks for it: an exit with no such line before it was
 // not this program's decision.
 func noteExit(code int, why string) {
+	crashRunOver()
 	if diagOn {
 		writeLine(fmt.Sprintf("exit-intent pid=%d code=%d: %s", os.Getpid(), code, why))
 	}
@@ -309,6 +310,9 @@ func writeHeader() {
 	build := "standard build"
 	if legacyBuild() {
 		build = "Windows 7 and 8 build"
+	}
+	if releaseBuild == "" {
+		build += ", not a release"
 	}
 	tracef("version %s (%s), %s, %s/%s", version, build, runtime.Version(), runtime.GOOS, runtime.GOARCH)
 	tracef("command line: %q", os.Args)

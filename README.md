@@ -99,8 +99,8 @@ them.
 > from then on. Nothing is deleted for you.
 
 The drop folder, the batch limit, the free-space reserve, how many drops are
-listed, the arrival chime, the light or dark look and the Explorer pop-up take
-effect the moment you save — a second `/host` left open elsewhere catches up
+listed, the arrival chime, the light or dark look, crash reports and the Explorer
+pop-up take effect the moment you save — a second `/host` left open elsewhere catches up
 within a few seconds, without being reloaded. The listeners, the QR codes, the tunnel and the tray icon are built once at
 start-up, so changing the port, the QR address, the tray icon or anything about
 the internet link needs a
@@ -157,6 +157,7 @@ falls back to the default.
 | `-start-hidden` | `start_hidden` | `false` | Start with no console window, leaving only that icon |
 | `-open-host` | `open_host` | `true` | Open `/host` in a browser at start-up (`-open-host=false` to stop) |
 | `-check-updates` | `check_updates` | `true` | Ask GitHub for a newer release at start-up |
+| `-crash-reports` | `crash_reports` | `false` | After a crash, send a report of it at the next start — see [Crash reports](#crash-reports) |
 | `-version` | — | — | Print the version and exit |
 | `-log` | — | off | Write a detailed diagnostic log, `file-drop.log`, recording why the program stops — see [When it will not stay running](#when-it-will-not-stay-running) |
 | `-lan-only` | `lan_only` | `false` | Stay on the LAN; publish no internet link at all |
@@ -285,12 +286,12 @@ winget and any shortcut depend on them staying put.
 ```bash
 # 1. set `const version` in version.go, then
 go run ./tools/mksyso                       # regenerate the Windows resources
-go build -trimpath -ldflags "-s -w" -o builds/release/file-drop.exe .
+go build -trimpath -ldflags "-s -w -X main.releaseBuild=yes" -o builds/release/file-drop.exe .
 
 # 2. the build for Windows 7 and 8 - see below
 go run ./tools/mksyso -name file-drop-win7.exe
 go1.20.14 build -modfile=go120.mod -trimpath \
-  -ldflags "-s -w -X main.releaseAsset=file-drop-win7.exe" \
+  -ldflags "-s -w -X main.releaseBuild=yes -X main.releaseAsset=file-drop-win7.exe" \
   -o builds/release/file-drop-win7.exe .
 go run ./tools/mksyso                       # put the resource back as it was
 
@@ -317,6 +318,11 @@ change: winget and File Drop both find the install by it.
 
 `git status` should be clean afterwards: step 2 rewrites the committed resource
 and puts it back byte for byte.
+
+`-X main.releaseBuild=yes` is what lets a build send [crash reports](#crash-reports),
+and `-trimpath` is what keeps your own folders out of them. A build without the
+first says `(development build)` beside its version as it starts, so start both
+programs once and look.
 
 **Both assets must go in every release.** A legacy install checks the same
 releases as everyone else, so a release missing `file-drop-win7.exe` offers those
@@ -818,6 +824,49 @@ start the program at all — if `file-drop.log` does not even gain a line saying
 it started, look in **Windows Security → Protection history** and in your
 antivirus's own history or quarantine.
 
+## Crash reports
+
+File Drop can send its developer a report when it crashes. **It is off unless you
+turn it on**: tick **Send crash reports to File Drop's developer** under *On this
+machine* in the settings panel, set `crash_reports = true`, or pass
+`-crash-reports`. While it is off, nothing is saved and nothing is sent.
+
+**What a report holds**
+
+- File Drop's version, and which system it was on: the Windows version and build,
+  and the type of processor
+- what kind of error it was, with Go's own wording for it if it has one
+- where it happened: the functions being run, with their source files and line
+  numbers. For a crash inside a Windows component or another program's DLL, that
+  file's name and the position in it
+- how many seconds File Drop had been running
+- a random number made for that one crash, so that a report sent twice counts once
+
+**What it never holds**: your name, or the names of files, folders or this
+computer; web, email or network addresses; the access code; anything from the
+log; or any ID for you or this PC. An error's own wording often has a file name in it, so
+it is left out unless it is one of Go's fixed sentences.
+
+A crash is written to a folder beside the settings file, `file-drop-crashes`, and
+nothing else happens at the time. The next start sends it in the background to
+`https://crashes.bashfulbuck.dev`, over HTTPS, one request per crash, and deletes
+it once it has been taken. If the server cannot be reached the report waits for a
+later start; at most ten wait at once. Like any web request, sending one shows
+the server the internet address it came from; that is not part of the report.
+Turning the setting off deletes whatever is waiting.
+
+Errors that do not stop the program are reported the same way: a request that
+fails inside the server, and a script error on `/host` or the upload page. The
+second kind happens in a visitor's browser, so the page tells File Drop only the
+kind of error and the line, and the report says nothing about their device.
+
+For anyone working on this: only builds made with `-X main.releaseBuild=yes`
+report anything. `crash.go` explains how it works; point a test build at the
+server's check address, which stores nothing, with
+`-X main.crashServer=https://crashes.bashfulbuck.dev/v1/crashes/check`. A stack
+in a report already has its functions, files and lines, so there are no symbol
+files to keep. The app's name on the server is `filedrop`, and must not change.
+
 ## Notes on how it behaves
 
 - **Uploads stream to disk.** A batch of 4K videos never has to fit in RAM.
@@ -870,7 +919,7 @@ arguments. None of the three is reachable over the internet route.
 
 Because the tunnel is on by default, **each run publishes an upload page on the
 internet**. It is guarded — a random access code, HTTPS, a loopback-only
-listener, and only `/` and `/upload` exposed — but it is reachable by anyone
+listener, and nothing exposed but the upload page and what it needs — but it is reachable by anyone
 holding the link, so treat that link as a capability. Restarting rotates the
 code and kills the old address. Use `-lan-only` when you want none of it.
 

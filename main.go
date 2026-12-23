@@ -73,6 +73,7 @@ var (
 	flagStartHidden    = flag.Bool("start-hidden", false, "start without a console window, leaving only the tray icon")
 	flagOpenHost       = flag.Bool("open-host", defaultOpenHost, "open the QR code page in a browser at start-up")
 	flagCheckUpdates   = flag.Bool("check-updates", defaultChecks, "ask GitHub for a newer release at start-up")
+	flagCrashReports   = flag.Bool("crash-reports", false, "after a crash, send a report of it to File Drop's developer at the next start")
 	flagVersion        = flag.Bool("version", false, "print the version and exit")
 	flagLog            = flag.Bool("log", false, "write a detailed diagnostic log ("+logFileName+" beside the program) recording why it stops, crashes or is killed")
 
@@ -129,6 +130,16 @@ func main() {
 		return
 	}
 
+	// Before anything else that does real work, because the settings are what
+	// say whether a crash in it should leave a report. See crash.go.
+	step("loading settings")
+	if err := loadSettings(); err != nil {
+		fatalf("%v", err)
+	}
+	cfg := currentSettings()
+	logSettings(cfg)
+	setCrashReports(cfg.CrashReports)
+
 	// The copy an update left behind, which could not be removed at the time
 	// because it was the program doing the removing.
 	step("tidying up after a previous update")
@@ -138,13 +149,6 @@ func main() {
 	// installed, Installed Apps (and winget) should hear about it.
 	step("checking the Installed Apps entry")
 	syncInstalledVersion()
-
-	step("loading settings")
-	if err := loadSettings(); err != nil {
-		fatalf("%v", err)
-	}
-	cfg := currentSettings()
-	logSettings(cfg)
 
 	// The port comes first, so that everything after - the address in the QR
 	// code, the internet port beside it - is worked out from the one actually
@@ -183,6 +187,9 @@ func main() {
 		step("asking GitHub for updates, in the background")
 		go checkForUpdate()
 	}
+
+	// Whatever crashed last time, if crash reports are on.
+	go sendCrashReports()
 
 	// Clears expired drop folders, if that has been asked for. Reads the
 	// settings on each pass, so it can be switched on and off without a restart.
@@ -238,7 +245,7 @@ func main() {
 	}
 	qrPath := saveQRCode(root)
 
-	hostTmpl := template.Must(template.New("host").Parse(hostHTMLSrc))
+	hostTmpl := template.Must(template.New("host").Parse(scriptPages["host"].html))
 
 	// Both servers and the tunnel are set up further down, but the restart
 	// handler has to be able to take all three down, so the names exist before
@@ -255,7 +262,7 @@ func main() {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		w.Write(indexHTML)
+		io.WriteString(w, scriptPages["index"].html)
 	})
 
 	// The internet details arrive later, once the tunnel has come up, so the
@@ -391,6 +398,8 @@ func main() {
 	mux.HandleFunc("/licences", serveLicences)
 
 	mux.HandleFunc("/upload", handleUpload)
+
+	mux.HandleFunc("/page-error", handlePageError)
 
 	mux.HandleFunc("/batches", func(w http.ResponseWriter, r *http.Request) {
 		cfg := currentSettings()
@@ -619,6 +628,7 @@ func main() {
 				"path":     configPath,
 				"saved":    configFound.Load(),
 				"firewall": firewallSupported,
+				"release":  releaseBuild != "",
 				"restart":  restartNeeded(startupSettings, current),
 			})
 
@@ -650,6 +660,7 @@ func main() {
 			was := currentSettings()
 			setSettings(in)
 			configFound.Store(true)
+			setCrashReports(in.CrashReports)
 			log.Printf("settings saved to %s", configPath)
 			if in.Dir != was.Dir {
 				log.Printf("uploads now land in %s", in.Dir)
@@ -748,7 +759,7 @@ func main() {
 			}
 		}
 		gated := &http.Server{
-			Handler:           publicGate(token, sameOrigin(logRequests(mux))),
+			Handler:           publicGate(token, sameOrigin(logRequests(reportPanics(mux)))),
 			ReadHeaderTimeout: 20 * time.Second,
 		}
 		// Kept so a restart can give this port back before the replacement
@@ -894,7 +905,7 @@ func main() {
 
 	srv = &http.Server{
 		Addr:              ln.Addr().String(),
-		Handler:           knownHost(cfg.Host, sameOrigin(logRequests(mux))),
+		Handler:           knownHost(cfg.Host, sameOrigin(logRequests(reportPanics(mux)))),
 		ReadHeaderTimeout: 20 * time.Second,
 		// No read/write timeouts on purpose: a phone on a weak signal can spend a
 		// long while pushing a batch of videos, and cutting it off mid-upload
@@ -911,6 +922,9 @@ func main() {
 		// Worth saying, because this one is only wanted on machines that cannot
 		// run the ordinary build, and it is otherwise indistinguishable.
 		fmt.Printf("  Version:                       %s (Windows 7 and 8 build)\n", version)
+	} else if releaseBuild == "" {
+		// So that a release built without its flag shows itself: see crash.go.
+		fmt.Printf("  Version:                       %s (development build)\n", version)
 	} else {
 		fmt.Printf("  Version:                       %s\n", version)
 	}
@@ -1332,9 +1346,10 @@ func publicGate(token string, next http.Handler) http.Handler {
 	// /space is here because the guard it feeds has to work for a sender on the
 	// far side of the tunnel as much as one in the next room; all it discloses,
 	// to someone already holding the code, is whether their own batch fits.
-	// /favicon.png is the tab icon, and gives nothing away at all.
+	// /favicon.png is the tab icon, and gives nothing away at all. /page-error
+	// takes a note that the upload page's script failed, and answers nothing.
 	allowed := map[string]bool{
-		"/": true, "/upload": true, "/space": true, "/favicon.png": true,
+		"/": true, "/upload": true, "/space": true, "/favicon.png": true, "/page-error": true,
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -2,10 +2,7 @@
 
 package main
 
-import (
-	"os"
-	"syscall"
-)
+import "os"
 
 // captureCrashOutput, for the toolchain the Windows 7 and 8 build uses, which
 // predates debug.SetCrashOutput. The runtime writes a crash to whatever the
@@ -16,7 +13,8 @@ import (
 // is: the log package keeps writing to the console it started with, because
 // os.Stderr is a copy of the handle taken at start-up and does not move.
 func captureCrashOutput(f *os.File) {
-	setStdHandle := syscall.NewLazyDLL("kernel32.dll").NewProc("SetStdHandle")
-	stderr := int32(syscall.STD_ERROR_HANDLE) // negative, so not a constant uintptr
-	setStdHandle.Call(uintptr(stderr), f.Fd())
+	if f == nil {
+		f = os.Stderr
+	}
+	setStderrHandle(f.Fd())
 }
