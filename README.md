@@ -848,7 +848,8 @@ log; or any ID for you or this PC. An error's own wording often has a file name 
 it is left out unless it is one of Go's fixed sentences.
 
 A crash is written to a folder beside the settings file, `file-drop-crashes`, and
-nothing else happens at the time. The next start sends it in the background to
+nothing else happens at the time. (In the Windows 7 and 8 program it is
+then not shown on screen as well, and with `-log` it joins the log at the next start.) The next start sends it in the background to
 `https://crashes.bashfulbuck.dev`, over HTTPS, one request per crash, and deletes
 it once it has been taken. If the server cannot be reached the report waits for a
 later start; at most ten wait at once. Like any web request, sending one shows

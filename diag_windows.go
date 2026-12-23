@@ -569,7 +569,8 @@ func explainExit(code uint32, intent string, said bool) []string {
 			" hand, security software is the likeliest cause - see the survey and the events below.")
 	case 2:
 		lines = append(lines, "Exit code 2 is the Go runtime crashing: an unrecovered panic or a fatal error. The trace,"+
-			" naming the failing line, is in this log just above (look for \"panic:\" or \"fatal error:\").")
+			" naming the failing line, is in this log just above (look for \"panic:\" or \"fatal error:\"). If it is not, crash"+
+			" reports are on and took it: start once more with -log, and it is written here then.")
 	case 0xC000013A:
 		lines = append(lines, "STATUS_CONTROL_C_EXIT: the console window was closed, or Ctrl+Break pressed, or Windows ended the"+
 			" console session (sign-out, shut down).")
